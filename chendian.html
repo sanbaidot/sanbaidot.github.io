@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Qc 与 Ksp 的动态平衡 - 沉淀溶解平衡实验</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .beaker-gradient {
+            background: linear-gradient(to bottom, rgba(255,255,255,0.2) 0%, rgba(186,230,253,0.3) 100%);
+        }
+        .precipitate-particle {
+            position: absolute;
+            background-color: #fff;
+            border-radius: 50%;
+            pointer-events: none;
+            filter: blur(1px);
+        }
+        input[type=range] {
+            accent-color: #3b82f6;
+        }
+        .math-font {
+            font-family: 'Times New Roman', Times, serif;
+            font-style: italic;
+        }
+    </style>
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    const katexOptions = {
+        delimiters: [
+            {left: '\\[', right: '\\]', display: true},
+            {left: '\\(', right: '\\)', display: false},
+            {left: '$$', right: '$$', display: true},
+            {left: '$', right: '$', display: false}
+        ],
+        throwOnError: false,
+        strict: false,
+        trust: true
+    };
+
+    let renderTimeout;
+    function safeRender() {
+        if (renderTimeout) clearTimeout(renderTimeout);
+        renderTimeout = setTimeout(() => {
+            renderMathInElement(document.body, katexOptions);
+        }, 100);
+    }
+
+    renderMathInElement(document.body, katexOptions);
+
+    const observer = new MutationObserver((mutations) => {
+        let shouldRender = false;
+        mutations.forEach((mutation) => {
+            if (mutation.target &&
+                mutation.target.className &&
+                typeof mutation.target.className === 'string' &&
+                mutation.target.className.includes('katex')) {
+                return;
+            }
+            shouldRender = true;
+        });
+
+        if (shouldRender) {
+            safeRender();
+        }
+    });
+
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true
+    });
+
+    setInterval(() => {
+        const text = document.body.innerText;
+        if (text.includes('\\(') || text.includes('$$')) {
+            safeRender();
+        }
+    }, 2000);
+});
+</script>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-900 overflow-x-hidden">
+
+    <div class="max-w-5xl mx-auto px-4 py-8">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-slate-800 mb-2">\(Q_c\) 与 \(K_{sp}\) 的动态平衡</h1>
+            <p class="text-slate-600">调节离子浓度，探究沉淀生成的溶度积规则</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- Left: Controls & Visual -->
+            <div class="lg:col-span-7 space-y-6">
+                
+                <!-- Beaker Visual Area -->
+                <div class="bg-white rounded-3xl shadow-xl p-8 flex flex-col items-center relative overflow-hidden h-96 border border-slate-200">
+                    <div id="solution-status-tag" class="absolute top-4 left-4 px-3 py-1 rounded-full text-sm font-bold uppercase tracking-wider transition-colors duration-300">
+                        状态未知
+                    </div>
+
+                    <!-- Beaker -->
+                    <div class="relative w-48 h-64 mt-8 border-x-4 border-b-4 border-slate-300 rounded-b-3xl beaker-gradient shadow-inner flex items-end justify-center overflow-hidden">
+                        <!-- Liquid Content -->
+                        <div id="liquid-overlay" class="absolute inset-0 transition-all duration-700"></div>
+                        <!-- Particles Container -->
+                        <div id="particle-container" class="absolute inset-0"></div>
+                        
+                        <!-- Labels inside Beaker -->
+                        <div class="z-10 text-xs font-bold text-blue-600/50 mb-4 select-none">
+                            \(AgCl\) 平衡模拟系统
+                        </div>
+                    </div>
+
+                    <!-- Formula Display -->
+                    <div class="mt-6 text-center">
+                        <div class="text-lg mb-1">
+                            \[Q_c = c(Ag^+) \times c(Cl^-)\]
+                        </div>
+                        <div class="flex gap-4 text-sm font-mono text-slate-500">
+                            <span>\(K_{sp}(AgCl) = 1.8 \times 10^{-10}\)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sliders -->
+                <div class="bg-white rounded-2xl shadow-lg p-6 border border-slate-200 space-y-8">
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center">
+                            <label class="font-bold flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full bg-blue-500"></span>
+                                \(c(Ag^+)\) / mol·L⁻¹
+                            </label>
+                            <span id="val-ag" class="font-mono text-blue-600 font-bold bg-blue-50 px-2 py-1 rounded">1.00e-5</span>
+                        </div>
+                        <input type="range" id="slider-ag" min="-7" max="-3" step="0.01" value="-5" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                        <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                            <span>10⁻⁷</span><span>10⁻⁶</span><span>10⁻⁵</span><span>10⁻⁴</span><span>10⁻³</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center">
+                            <label class="font-bold flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                                \(c(Cl^-)\) / mol·L⁻¹
+                            </label>
+                            <span id="val-cl" class="font-mono text-emerald-600 font-bold bg-emerald-50 px-2 py-1 rounded">1.00e-5</span>
+                        </div>
+                        <input type="range" id="slider-cl" min="-7" max="-3" step="0.01" value="-5" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                        <div class="flex justify-between text-[10px] text-slate-400 font-mono">
+                            <span>10⁻⁷</span><span>10⁻⁶</span><span>10⁻⁵</span><span>10⁻⁴</span><span>10⁻³</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Logic & Stats -->
+            <div class="lg:col-span-5 space-y-6">
+                <!-- Comparison Chart -->
+                <div class="bg-white rounded-2xl shadow-lg p-6 border border-slate-200 h-full">
+                    <h3 class="font-bold text-slate-800 mb-6 flex items-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                        数值对比 (对数坐标)
+                    </h3>
+                    
+                    <div class="space-y-12 py-4">
+                        <!-- Qc Bar -->
+                        <div class="relative">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="font-bold">\(Q_c\) 离子积</span>
+                                <span id="qc-val-display" class="font-mono text-slate-500">1.00e-10</span>
+                            </div>
+                            <div class="w-full h-8 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                                <div id="qc-bar" class="h-full bg-blue-500 transition-all duration-300" style="width: 50%"></div>
+                            </div>
+                        </div>
+
+                        <!-- Ksp Bar -->
+                        <div class="relative">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="font-bold">\(K_{sp}\) 溶度积</span>
+                                <span class="font-mono text-slate-500">1.80e-10</span>
+                            </div>
+                            <div class="w-full h-8 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                                <div id="ksp-bar" class="h-full bg-slate-400 transition-all duration-300" style="width: 50%"></div>
+                            </div>
+                            <!-- Marker -->
+                            <div class="absolute top-0 bottom-0 left-[50%] border-r-2 border-dashed border-red-500 z-10"></div>
+                        </div>
+                    </div>
+
+                    <!-- Result Panel -->
+                    <div id="result-box" class="mt-8 p-4 rounded-xl border transition-all duration-300">
+                        <h4 id="result-title" class="font-bold mb-1">判断结果</h4>
+                        <p id="result-desc" class="text-sm leading-relaxed text-slate-600">
+                            正在计算...
+                        </p>
+                    </div>
+
+                    <!-- Educational Content -->
+                    <div class="mt-8 p-4 bg-slate-50 rounded-xl text-xs text-slate-500 space-y-2 border border-slate-100">
+                        <p>💡 <b>溶度积规则：</b></p>
+                        <ul class="list-disc ml-4 space-y-1">
+                            <li>\(Q_c < K_{sp}\)：溶液不饱和，无沉淀。</li>
+                            <li>\(Q_c = K_{sp}\)：溶液饱和，动态平衡临界点。</li>
+                            <li>\(Q_c > K_{sp}\)：溶液过饱和，会有沉淀析出。</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const KSP = 1.8e-10;
+        const PKSP = Math.log10(KSP);
+
+        // DOM Elements
+        const sliderAg = document.getElementById('slider-ag');
+        const sliderCl = document.getElementById('slider-cl');
+        const valAgText = document.getElementById('val-ag');
+        const valClText = document.getElementById('val-cl');
+        const qcValDisplay = document.getElementById('qc-val-display');
+        const qcBar = document.getElementById('qc-bar');
+        const kspBar = document.getElementById('ksp-bar');
+        const statusTag = document.getElementById('solution-status-tag');
+        const resultBox = document.getElementById('result-box');
+        const resultTitle = document.getElementById('result-title');
+        const resultDesc = document.getElementById('result-desc');
+        const liquidOverlay = document.getElementById('liquid-overlay');
+        const particleContainer = document.getElementById('particle-container');
+
+        function formatScientific(val) {
+            return val.toExponential(2);
+        }
+
+        // Particle System for Precipitation
+        let particles = [];
+        const MAX_PARTICLES = 150;
+
+        function updateParticles(intensity) {
+            // intensity: 0 to 1
+            const targetCount = Math.floor(intensity * MAX_PARTICLES);
+            
+            // Remove extra
+            while (particles.length > targetCount) {
+                const p = particles.pop();
+                p.remove();
+            }
+            
+            // Add new
+            while (particles.length < targetCount) {
+                const p = document.createElement('div');
+                p.className = 'precipitate-particle';
+                const size = Math.random() * 3 + 1;
+                p.style.width = `${size}px`;
+                p.style.height = `${size}px`;
+                p.style.left = `${Math.random() * 100}%`;
+                p.style.top = `${Math.random() * 100}%`;
+                p.style.opacity = Math.random() * 0.8;
+                particleContainer.appendChild(p);
+                particles.push(p);
+            }
+
+            // Simple movement animation
+            particles.forEach(p => {
+                const y = parseFloat(p.style.top);
+                if (y < 95) {
+                    p.style.top = (y + Math.random() * 0.2) + '%';
+                }
+            });
+        }
+
+        function updateSimulation() {
+            const ag = Math.pow(10, parseFloat(sliderAg.value));
+            const cl = Math.pow(10, parseFloat(sliderCl.value));
+            const qc = ag * cl;
+            const pqc = Math.log10(qc);
+
+            // Update Labels
+            valAgText.innerText = formatScientific(ag);
+            valClText.innerText = formatScientific(cl);
+            qcValDisplay.innerText = formatScientific(qc);
+
+            // Chart Scaling (Mapping log range -14 to -6 to 0-100%)
+            const minLog = -14;
+            const maxLog = -6;
+            const qcPercent = ((pqc - minLog) / (maxLog - minLog)) * 100;
+            const kspPercent = ((PKSP - minLog) / (maxLog - minLog)) * 100;
+
+            qcBar.style.width = `${Math.min(100, Math.max(0, qcPercent))}%`;
+            kspBar.style.width = `${kspPercent}%`;
+
+            // Comparison Logic
+            if (qc > KSP * 1.01) { // Adding small tolerance for precision
+                // Precipitation
+                statusTag.innerText = "过饱和 - 有沉淀";
+                statusTag.className = "absolute top-4 left-4 px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-white shadow-lg";
+                resultBox.className = "mt-8 p-4 rounded-xl border border-amber-200 bg-amber-50 transition-all duration-300";
+                resultTitle.innerText = "沉淀生成";
+                resultTitle.className = "font-bold mb-1 text-amber-700";
+                resultDesc.innerText = "当前 \\(Q_c > K_{sp}\\)，溶液处于过饱和状态。\\(Ag^+\\) 与 \\(Cl^-\\) 会结合生成 \\(AgCl\\) 白色粉末状沉淀，直到溶液达到新的平衡状态。";
+                
+                liquidOverlay.style.backgroundColor = "rgba(255, 255, 255, 0.4)";
+                
+                // Precipitation intensity
+                const intensity = Math.min(1, (qc - KSP) / (KSP * 100) + 0.1);
+                updateParticles(intensity);
+            } else if (Math.abs(qc - KSP) < KSP * 0.01) {
+                // Saturated
+                statusTag.innerText = "饱和 - 临界";
+                statusTag.className = "absolute top-4 left-4 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500 text-white shadow-lg";
+                resultBox.className = "mt-8 p-4 rounded-xl border border-emerald-200 bg-emerald-50 transition-all duration-300";
+                resultTitle.innerText = "饱和临界";
+                resultTitle.className = "font-bold mb-1 text-emerald-700";
+                resultDesc.innerText = "当前 \\(Q_c \\approx K_{sp}\\)，溶液处于饱和平衡状态。这是沉淀生成的临界点，肉眼观察溶液依然澄清，但无法再溶解更多溶质。";
+                
+                liquidOverlay.style.backgroundColor = "transparent";
+                updateParticles(0);
+            } else {
+                // Unsaturated
+                statusTag.innerText = "未饱和 - 无沉淀";
+                statusTag.className = "absolute top-4 left-4 px-3 py-1 rounded-full text-xs font-bold bg-blue-500 text-white shadow-lg";
+                resultBox.className = "mt-8 p-4 rounded-xl border border-blue-200 bg-blue-50 transition-all duration-300";
+                resultTitle.innerText = "无沉淀生成";
+                resultTitle.className = "font-bold mb-1 text-blue-700";
+                resultDesc.innerText = "当前 \\(Q_c < K_{sp}\\)，溶液不饱和。离子浓度不足以形成晶核，溶液保持透明澄清状态。";
+                
+                liquidOverlay.style.backgroundColor = "transparent";
+                updateParticles(0);
+            }
+        }
+
+        // Event Listeners
+        sliderAg.addEventListener('input', updateSimulation);
+        sliderCl.addEventListener('input', updateSimulation);
+
+        // Initial Run
+        updateSimulation();
+
+        // Animation Loop for particles
+        function animate() {
+            if (particles.length > 0) {
+                particles.forEach(p => {
+                    let y = parseFloat(p.style.top);
+                    if (y < 93) {
+                        p.style.top = (y + 0.05 + Math.random() * 0.1) + '%';
+                        p.style.left = (parseFloat(p.style.left) + (Math.random() - 0.5) * 0.1) + '%';
+                    } else {
+                        p.style.opacity = parseFloat(p.style.opacity) * 0.99;
+                    }
+                });
+            }
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+</html>
